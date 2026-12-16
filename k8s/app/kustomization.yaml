@@ -11,5 +11,5 @@ resources:
 images:
   - name: taskapi
     # Both lines below are rewritten automatically by the CI/CD "deploy" job on every push to main
-    newName: ghcr.io/OWNER/REPO
-    newTag: not-built-yet
+    newName: ghcr.io/iremakdag/code-to-production
+    newTag: sha-42dced4
