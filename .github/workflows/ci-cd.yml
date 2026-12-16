@@ -1,0 +1,162 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+    # The deploy job commits to k8s/; ignoring it (plus docs) prevents an endless pipeline loop
+    paths-ignore:
+      - "k8s/**"
+      - "docs/**"
+      - "report/**"
+      - "**.md"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deployments at the same time; a newer push cancels an older, unfinished run
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.13"
+
+jobs:
+  test:
+    name: Lint & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint (ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Unit tests (pytest)
+        run: pytest -v
+
+  build:
+    name: Build, smoke-test & push image
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push to GitHub Container Registry
+    outputs:
+      tag: ${{ steps.vars.outputs.tag }}
+      image: ${{ steps.vars.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Compute image name and tag
+        id: vars
+        run: |
+          # GHCR requires lowercase names; the tag is the short commit SHA for traceability
+          {
+            echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "tag=sha-${GITHUB_SHA::7}"
+            echo "short_sha=${GITHUB_SHA::7}"
+          } >> "$GITHUB_OUTPUT"
+
+      # QEMU lets the amd64 runner also build an arm64 image (Apple Silicon Macs run arm64 kind nodes)
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (load locally for testing)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: ${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}
+          build-args: GIT_SHA=${{ steps.vars.outputs.short_sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test the container
+        run: |
+          docker run -d --name smoke -p 8000:8000 "${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}"
+          for _ in $(seq 1 20); do
+            curl -fs http://localhost:8000/health && break
+            sleep 1
+          done
+          curl -fs http://localhost:8000/version | tee version.json
+          grep -q "${{ steps.vars.outputs.short_sha }}" version.json
+          curl -fs http://localhost:8000/metrics > metrics.txt
+          grep -q taskapi_build_info metrics.txt
+          docker rm -f smoke
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push multi-architecture image (amd64 + arm64)
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}
+          build-args: GIT_SHA=${{ steps.vars.outputs.short_sha }}
+          cache-from: type=gha
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+  deploy:
+    name: Update deployment manifest (GitOps)
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # commit the new image tag; Argo CD picks it up from the repository
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Set new image in kustomization.yaml
+        run: |
+          sed -i "s|^\(\s*newName:\).*|\1 ${{ needs.build.outputs.image }}|" k8s/app/kustomization.yaml
+          sed -i "s|^\(\s*newTag:\).*|\1 ${{ needs.build.outputs.tag }}|" k8s/app/kustomization.yaml
+          cat k8s/app/kustomization.yaml
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add k8s/app/kustomization.yaml
+          if git diff --cached --quiet; then
+            echo "Manifest already up to date"
+            exit 0
+          fi
+          git commit -m "deploy: taskapi ${{ needs.build.outputs.tag }} [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+      - name: Write job summary
+        run: |
+          {
+            echo "### Deployed"
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Commit | \`${GITHUB_SHA::7}\` |"
+            echo "| Image | \`${{ needs.build.outputs.image }}:${{ needs.build.outputs.tag }}\` |"
+            echo "| Next step | Argo CD syncs the new tag to the cluster |"
+          } >> "$GITHUB_STEP_SUMMARY"
