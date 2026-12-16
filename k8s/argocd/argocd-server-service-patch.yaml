@@ -1,0 +1,8 @@
+# Publish the Argo CD UI on localhost:8443 (see cluster/kind-config.yaml)
+spec:
+  type: NodePort
+  ports:
+    - name: https
+      port: 443
+      targetPort: 8080
+      nodePort: 30443

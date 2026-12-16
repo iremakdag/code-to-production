@@ -1,0 +1,15 @@
+# Tells the Prometheus Operator to scrape /metrics on every taskapi pod behind the Service
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: taskapi
+  labels:
+    app.kubernetes.io/name: taskapi
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: taskapi
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

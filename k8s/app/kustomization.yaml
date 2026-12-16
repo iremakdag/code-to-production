@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: taskapi
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service.yaml
+  - servicemonitor.yaml
+  - prometheusrule.yaml
+  - grafana-dashboard.yaml
+images:
+  - name: taskapi
+    # Both lines below are rewritten automatically by the CI/CD "deploy" job on every push to main
+    newName: ghcr.io/OWNER/REPO
+    newTag: not-built-yet

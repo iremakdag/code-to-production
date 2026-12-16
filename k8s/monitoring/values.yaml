@@ -1,0 +1,58 @@
+# Helm values for kube-prometheus-stack (chart 96.3.0), tuned for a single-node kind cluster on a laptop.
+
+# Pick up ServiceMonitors / PrometheusRules from every namespace, not only those labelled with the Helm release
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30090 # localhost:9090
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 2d
+    resources:
+      requests:
+        cpu: 100m
+        memory: 400Mi
+      limits:
+        memory: 1Gi
+
+grafana:
+  adminPassword: admin # local demo cluster only; never use in a shared environment
+  defaultDashboardsTimezone: browser
+  service:
+    type: NodePort
+    nodePort: 30300 # localhost:3000
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+
+# kind does not expose these control-plane components to Prometheus; scraping them only creates false alerts
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+    windows: false

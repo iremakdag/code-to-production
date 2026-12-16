@@ -1,0 +1,38 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: taskapi-alerts
+  labels:
+    app.kubernetes.io/name: taskapi
+spec:
+  groups:
+    - name: taskapi.rules
+      rules:
+        - alert: TaskApiDown
+          expr: sum(up{namespace="taskapi", job="taskapi"}) == 0 or absent(up{namespace="taskapi", job="taskapi"})
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Task API has no healthy scrape targets"
+            description: "Prometheus could not scrape any taskapi pod for 1 minute."
+        - alert: TaskApiHighErrorRate
+          expr: |
+            sum(rate(http_requests_total{namespace="taskapi", status=~"5.."}[2m]))
+              / sum(rate(http_requests_total{namespace="taskapi"}[2m])) > 0.05
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Task API 5xx error rate above 5%"
+            description: "{{ $value | humanizePercentage }} of requests failed over the last 2 minutes."
+        - alert: TaskApiHighLatency
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(http_request_duration_seconds_bucket{namespace="taskapi"}[5m]))) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Task API p95 latency above 500 ms"
+            description: "p95 latency is {{ $value | humanizeDuration }}."
