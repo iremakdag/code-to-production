@@ -16,7 +16,7 @@ data:
       ],
       "timezone": "browser",
       "schemaVersion": 39,
-      "version": 1,
+      "version": 2,
       "refresh": "10s",
       "time": {
         "from": "now-30m",
@@ -59,7 +59,16 @@ data:
           },
           "fieldConfig": {
             "defaults": {
-              "unit": "none"
+              "unit": "none",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              }
             },
             "overrides": []
           }
@@ -154,7 +163,16 @@ data:
           },
           "fieldConfig": {
             "defaults": {
-              "unit": "reqps"
+              "unit": "reqps",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              }
             },
             "overrides": []
           }
@@ -179,7 +197,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(rate(http_requests_total{namespace=\"taskapi\",status=~\"5..\"}[2m])) / sum(rate(http_requests_total{namespace=\"taskapi\"}[2m]))",
+              "expr": "(sum(rate(http_requests_total{namespace=\"taskapi\",status=~\"5..\"}[2m])) or vector(0)) / sum(rate(http_requests_total{namespace=\"taskapi\"}[2m]))",
               "legendFormat": "",
               "refId": "A"
             }
@@ -253,7 +271,16 @@ data:
           },
           "fieldConfig": {
             "defaults": {
-              "unit": "none"
+              "unit": "none",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              }
             },
             "overrides": []
           }
