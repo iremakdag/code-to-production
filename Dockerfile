@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---------- Stage 1: build dependencies into an isolated virtualenv ----------
-FROM python:3.13-slim AS builder
+FROM python:3.15-slim AS builder
 
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -15,7 +15,7 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 # ---------- Stage 2: minimal runtime image ----------
-FROM python:3.13-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 # Commit SHA is injected by CI (--build-arg GIT_SHA=...) and exposed at /version and in metrics
 ARG GIT_SHA=dev
