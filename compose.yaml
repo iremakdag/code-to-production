@@ -1,0 +1,10 @@
+# Quick local run without Kubernetes:  docker compose up --build
+services:
+  taskapi:
+    build:
+      context: .
+      args:
+        GIT_SHA: local
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
