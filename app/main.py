@@ -27,7 +27,7 @@ class TaskUpdate(BaseModel):
 
 def create_app() -> FastAPI:
     version = os.getenv("GIT_SHA", "dev")
-    app = FastAPI(title="Task API", version=version)
+    app = FastAPI(title="Task API v2", version=version)
     store = TaskStore()
     metrics = Metrics(version)
     app.add_middleware(MetricsMiddleware, metrics=metrics)
